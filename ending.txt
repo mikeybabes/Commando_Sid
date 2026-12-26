@@ -1,0 +1,3 @@
+Instrument updates matched 36030 wrap counts [1, 1, 1]
+Last minute, pitched ticks above 1 Hz 8640 over a semitone 0
+Drum updates 1644 max Hz difference 0.22230148315429688

@@ -1,0 +1,2 @@
+Matched 1513674 YM writes over 56341 interrupts
+Matched 61371 YM writes over 2688 interrupts

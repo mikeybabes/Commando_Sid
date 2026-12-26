@@ -1,0 +1,651 @@
+                 	
+                 	; Commando World sound CPU. All numbers hexadecimal where prefixed by 0x.
+                 	; Keep the jingle / gate battle priority checks above the layer 1 branch.
+02D1              	 org 0x02d1
+02D1 C3 EA 0D     	 jp select_song
+02D4 00           	 nop
+                 	
+2AAB              	 org 0x2aab
+2AAB CD F7 01     	 call 0x01f7
+2AAE 3E 03        	 ld a,3
+2AB0 C3 CC 28     	 jp init
+                 	
+28CC              	 org 0x28cc
+                 	init:
+                 	 ; Start after a complete IRQ so that the first FM load never
+                 	 ; shares the command interrupt with the RAM clear.
+28CC 32 04 40     	 ld (0x4004),a
+                 	 ; IX is 4100. Clear three voice records and seed their order pointers.
+28CF AF           	 xor a
+28D0 2E 00        	 ld l,0 ; CLEAR_LAYER leaves HL at 41c0
+28D2 77           	 ld (hl),a
+28D3 11 01 41     	 ld de,0x4101
+28D6 01 5F 00     	 ld bc,95
+28D9 ED B0        	 ldir
+28DB ED 43 05 40  	 ld (0x4005),bc ; LDIR finished with BC=0, reset row and modulation phase
+28DF 21 6B 01     	 ld hl,363
+28E2 22 02 40     	 ld (0x4002),hl
+28E5 21 B5 2A     	 ld hl,0x2ab5
+28E8 06 03        	 ld b,3
+                 	seed:
+28EA 3E 03        	 ld a,3
+28EC 90           	 sub b
+28ED DD 77 09     	 ld (ix+9),a
+28F0 7E           	 ld a,(hl)
+28F1 23           	 inc hl
+28F2 DD 77 0E     	 ld (ix+14),a
+28F5 DD 77 04     	 ld (ix+4),a
+28F8 7E           	 ld a,(hl)
+28F9 23           	 inc hl
+28FA DD 77 0F     	 ld (ix+15),a
+28FD C3 CD 0D     	 jp finish_seed
+                 	
+0DCD              	 org 0x0dcd
+                 	finish_seed:
+0DCD DD 77 05     	 ld (ix+5),a
+0DD0 DD 7E 09     	 ld a,(ix+9)
+0DD3 DD 77 06     	 ld (ix+6),a
+0DD6 DD 36 11 FF  	 ld (ix+17),255
+0DDA 11 20 00     	 ld de,32
+0DDD DD 19        	 add ix,de
+0DDF 10 06        	 djnz more
+0DE1 3E AA        	 ld a,0xaa
+0DE3 32 00 41     	 ld (0x4100),a
+0DE6 C9           	 ret
+                 	more:
+0DE7 C3 EA 28     	 jp seed
+                 	select_song:
+0DEA DD 21 00 41  	 ld ix,0x4100
+0DEE 3A 00 41     	 ld a,(0x4100)
+0DF1 FE AA        	 cp 0xaa
+0DF3 C2 D5 02     	 jp nz,0x02d5
+0DF6 C3 AD 3E     	 jp clock
+                 	
+3EAD              	 org 0x3ead
+                 	clock:
+                 	 ; 62500/262 interrupts per second. 131/625 of these are PAL frames.
+3EAD 2A 02 40     	 ld hl,(0x4002)
+3EB0 11 83 00     	 ld de,131
+3EB3 19           	 add hl,de
+3EB4 11 71 02     	 ld de,625
+3EB7 B7           	 or a
+3EB8 ED 52        	 sbc hl,de
+3EBA 30 0C        	 jr nc,frame
+3EBC 19           	 add hl,de
+3EBD 22 02 40     	 ld (0x4002),hl
+3EC0 3A 04 40     	 ld a,(0x4004)
+3EC3 FE 03        	 cp 3
+3EC5 D0           	 ret nc
+3EC6 18 11        	 jr dispatch
+                 	frame:
+3EC8 22 02 40     	 ld (0x4002),hl
+3ECB 21 06 40     	 ld hl,0x4006
+3ECE 34           	 inc (hl)
+3ECF 2B           	 dec hl
+3ED0 34           	 inc (hl)
+3ED1 7E           	 ld a,(hl)
+3ED2 FE 04        	 cp 4
+3ED4 20 02        	 jr nz,first
+3ED6 36 01        	 ld (hl),1
+                 	first:
+3ED8 AF           	 xor a
+                 	dispatch:
+                 	 ; Stagger the three voices by one IRQ each to spread FM patch loads.
+3ED9 3C           	 inc a
+3EDA 32 04 40     	 ld (0x4004),a
+3EDD 3D           	 dec a
+3EDE 28 0A        	 jr z,voice
+3EE0 11 20 00     	 ld de,32
+3EE3 DD 19        	 add ix,de
+3EE5 3D           	 dec a
+3EE6 28 02        	 jr z,voice
+3EE8 DD 19        	 add ix,de
+                 	voice:
+3EEA 3A 05 40     	 ld a,(0x4005)
+3EED FE 01        	 cp 1
+3EEF 20 12        	 jr nz,continue_voice
+3EF1 DD 7E 03     	 ld a,(ix+3)
+3EF4 B7           	 or a
+3EF5 28 0F        	 jr z,event
+3EF7 DD 35 03     	 dec (ix+3)
+3EFA 20 07        	 jr nz,continue_voice
+3EFC DD CB 13 6E  	 bit 5,(ix+19)
+3F00 CA 87 0D     	 jp z,release_note
+                 	continue_voice:
+3F03 C3 B3 3F     	 jp modulate
+                 	event:
+3F06 DD 7E 0C     	 ld a,(ix+12)
+3F09 B7           	 or a
+3F0A 28 09        	 jr z,pattern
+3F0C 67           	 ld h,a
+3F0D DD 6E 0D     	 ld l,(ix+13)
+3F10 7E           	 ld a,(hl)
+3F11 FE FF        	 cp 255
+3F13 20 45        	 jr nz,read_event
+                 	pattern:
+3F15 DD 7E 08     	 ld a,(ix+8)
+3F18 B7           	 or a
+3F19 28 0B        	 jr z,order
+3F1B DD 35 08     	 dec (ix+8)
+3F1E DD 5E 0A     	 ld e,(ix+10)
+3F21 DD 56 0B     	 ld d,(ix+11)
+3F24 18 2E        	 jr rewind
+                 	order:
+3F26 DD 66 05     	 ld h,(ix+5)
+3F29 DD 6E 04     	 ld l,(ix+4)
+3F2C 7E           	 ld a,(hl)
+3F2D B7           	 or a
+3F2E 20 07        	 jr nz,token
+3F30 DD 66 0F     	 ld h,(ix+15)
+3F33 DD 6E 0E     	 ld l,(ix+14)
+3F36 7E           	 ld a,(hl)
+                 	token:
+3F37 23           	 inc hl
+3F38 DD 74 05     	 ld (ix+5),h
+3F3B DD 75 04     	 ld (ix+4),l
+3F3E 47           	 ld b,a
+3F3F 07           	 rlca
+3F40 07           	 rlca
+3F41 07           	 rlca
+3F42 E6 07        	 and 7
+3F44 DD 77 08     	 ld (ix+8),a
+3F47 78           	 ld a,b
+3F48 E6 1F        	 and 31
+3F4A 21 B9 2A     	 ld hl,0x2ab9
+3F4D EF           	 rst 0x28
+3F4E DD 73 0A     	 ld (ix+10),e
+3F51 DD 72 0B     	 ld (ix+11),d
+                 	rewind:
+3F54 DD 72 0C     	 ld (ix+12),d
+3F57 DD 73 0D     	 ld (ix+13),e
+                 	read_event:
+3F5A CD 1A 2E     	 call decode
+3F5D DD 77 13     	 ld (ix+19),a
+3F60 E6 1F        	 and 31
+3F62 DD 77 03     	 ld (ix+3),a
+3F65 CD C1 1B     	 call both_off
+3F68 DD CB 13 76  	 bit 6,(ix+19)
+3F6C 28 05        	 jr z,sounding
+3F6E DD 36 12 00  	 ld (ix+18),0
+3F72 C9           	 ret
+                 	sounding:
+3F73 CD 5A 2F     	 call reset_effects
+3F76 DD CB 13 7E  	 bit 7,(ix+19)
+3F7A 28 0B        	 jr z,note
+3F7C CD 1E 05     	 call 0x051e
+3F7F CB 7F        	 bit 7,a
+3F81 C2 8F 08     	 jp nz,set_slide
+3F84 DD 77 10     	 ld (ix+16),a
+                 	note:
+3F87 CD 1E 05     	 call 0x051e
+3F8A FE 61        	 cp 97
+3F8C 38 0A        	 jr c,in_range
+                 	 ; The first voice reads a different state byte on the $68 bell.
+3F8E DD 7E 09     	 ld a,(ix+9)
+3F91 B7           	 or a
+3F92 3E 33        	 ld a,51
+3F94 28 02        	 jr z,in_range
+3F96 3E 47        	 ld a,71
+                 	in_range:
+3F98 DD 77 12     	 ld (ix+18),a
+3F9B DD 7E 10     	 ld a,(ix+16)
+3F9E 21 F9 0D     	 ld hl,voices
+3FA1 DF           	 rst 0x18
+3FA2 7E           	 ld a,(hl)
+3FA3 CD 8D 0D     	 call select_pair
+3FA6 CD A7 0B     	 call timbre
+                 	key:
+3FA9 DD 7E 12     	 ld a,(ix+18)
+3FAC 21 35 01     	 ld hl,0x0135
+3FAF EF           	 rst 0x28
+3FB0 C3 08 00     	 jp both_on
+                 	modulate:
+                 	 ; PAL tick. Update pitch without re-triggering the attack. Capcom's
+                 	 ; register pair writer needs B=channel and the high/low bytes at +1/+2.
+3FB3 CD A7 0B     	 call timbre
+3FB6 DD 7E 12     	 ld a,(ix+18)
+3FB9 B7           	 or a
+3FBA C8           	 ret z
+3FBB 4F           	 ld c,a
+3FBC DD 7E 10     	 ld a,(ix+16)
+3FBF FE 02        	 cp 2
+3FC1 C8           	 ret z
+3FC2 FE 06        	 cp 6
+3FC4 CA 07 0B     	 jp z,lead
+3FC7 B7           	 or a
+3FC8 CA A6 1B     	 jp z,vibrato
+3FCB FE 0C        	 cp 12
+3FCD CA DB 2E     	 jp z,falling
+3FD0 FE 04        	 cp 4
+3FD2 C8           	 ret z
+3FD3 FE 07        	 cp 7
+3FD5 20 06        	 jr nz,octaves
+3FD7 79           	 ld a,c
+3FD8 FE 48        	 cp 72
+3FDA DA 01 2F     	 jp c,chime
+                 	octaves:
+3FDD 3A 06 40     	 ld a,(0x4006)
+3FE0 E6 01        	 and 1
+3FE2 79           	 ld a,c
+3FE3 28 07        	 jr z,lookup
+3FE5 C6 0C        	 add a,12
+3FE7 FE 61        	 cp 97
+3FE9 D2 1C 2F     	 jp nc,octave_wrap
+                 	lookup:
+3FEC 21 35 01     	 ld hl,0x0135
+3FEF EF           	 rst 0x28
+                 	write_pitch:
+3FF0 DD 73 01     	 ld (ix+1),e
+3FF3 DD 72 02     	 ld (ix+2),d
+3FF6 DD 46 09     	 ld b,(ix+9)
+3FF9 CD FA 03     	 call 0x03fa
+3FFC C3 11 00     	 jp both_pitch
+02DD              	 org 0x02dd
+02DD C3 89 1B     	 jp stock_tick
+                 	
+                 	 ; The main CPU RET at 8674 disables effect 0C. Disable its sound entry too.
+088E              	 org 0x088e
+088E C9           	 ret
+                 	
+1B89              	 org 0x1b89
+                 	stock_tick:
+1B89 78           	 ld a,b
+1B8A FE 06        	 cp 6
+1B8C 20 12        	 jr nz,original
+                 	 ; A higher layer may change the FM patch. Invalidate our three IDs on
+                 	 ; overlap. The next note will reload its patch. Preserve the stock loop.
+1B8E 3A 00 41     	 ld a,(0x4100)
+1B91 FE AA        	 cp 0xaa
+1B93 20 0B        	 jr nz,original
+1B95 3E FF        	 ld a,255
+1B97 32 11 41     	 ld (0x4111),a
+1B9A 32 31 41     	 ld (0x4131),a
+1B9D 32 51 41     	 ld (0x4151),a
+                 	original:
+1BA0 DD 7E 00     	 ld a,(ix+0)
+1BA3 C3 E0 02     	 jp 0x02e0
+                 	vibrato:
+                 	 ; SID $5201 skips vibrato on short events.
+1BA6 DD 7E 13     	 ld a,(ix+19)
+1BA9 E6 1F        	 and 31
+1BAB FE 06        	 cp 6
+1BAD D8           	 ret c
+1BAE 79           	 ld a,c
+1BAF 21 35 01     	 ld hl,0x0135
+1BB2 EF           	 rst 0x28
+                 	 ; E is the block/high byte. D holds the low F-number.
+                 	 ; Build checks every lead pitch for low-byte headroom.
+1BB3 3A 06 40     	 ld a,(0x4006)
+1BB6 E6 07        	 and 7
+1BB8 21 27 0E     	 ld hl,0x0e27
+1BBB E7           	 rst 0x20
+1BBC 82           	 add a,d
+1BBD 57           	 ld d,a
+1BBE C3 F0 3F     	 jp write_pitch
+                 	
+0DF9              	 org 0x0df9
+                 	voices:
+0DF9 2B           	 db 0,10,20,33,10,43,0,54,0,0,0,0,43
+                 	
+                 	
+088F              	 org 0x088f
+                 	set_slide:
+088F D6 C0        	 sub 192
+0891 DD 77 14     	 ld (ix+20),a
+0894 C3 87 3F     	 jp note
+                 	
+0B07              	 org 0x0b07
+                 	lead:
+0B07 DD 7E 14     	 ld a,(ix+20)
+0B0A B7           	 or a
+0B0B CA A6 1B     	 jp z,vibrato
+0B0E 6F           	 ld l,a
+0B0F 26 00        	 ld h,0
+0B11 CB 7F        	 bit 7,a
+0B13 28 01        	 jr z,positive
+0B15 25           	 dec h
+                 	positive:
+0B16 DD 5E 02     	 ld e,(ix+2)
+0B19 DD 56 01     	 ld d,(ix+1)
+0B1C 19           	 add hl,de
+0B1D 5C           	 ld e,h
+0B1E 55           	 ld d,l
+0B1F C3 F0 3F     	 jp write_pitch
+                 	
+0BA7              	 org 0x0ba7
+                 	; Run one instrument step per PAL update. Pulse instruments use a
+                 	; continuous phase. Other instruments use the age since key-on.
+                 	timbre:
+0BA7 DD 7E 11     	 ld a,(ix+17)
+0BAA B7           	 or a
+0BAB CA AC 2E     	 jp z,sweep
+0BAE FE 14        	 cp 20
+0BB0 CA C8 2E     	 jp z,bass
+0BB3 FE 21        	 cp 33
+0BB5 C8           	 ret z
+0BB6 C3 97 2E     	 jp transient
+                 	
+0C67              	 org 0x0c67
+                 	; Select the lower/upper operator gains from an eight-byte row.
+                 	apply_width:
+0C67 87           	 add a,a
+0C68 87           	 add a,a
+0C69 87           	 add a,a
+0C6A DF           	 rst 0x18
+0C6B 3E 40        	 ld a,0x40
+0C6D 06 04        	 ld b,4
+0C6F C3 A7 0A     	 jp pairs
+                 	
+2F5A              	 org 0x2f5a
+                 	reset_effects:
+2F5A AF           	 xor a
+2F5B DD 77 14     	 ld (ix+20),a
+2F5E DD 77 15     	 ld (ix+21),a
+2F61 C9           	 ret
+                 	
+0008              	 org 0x0008
+                 	both_on:
+0008 CD D9 03     	 call 0x03d9
+000B 04           	 inc b
+000C 04           	 inc b
+000D 04           	 inc b
+000E C3 13 04     	 jp 0x0413
+                 	both_pitch:
+0011 04           	 inc b
+0012 04           	 inc b
+0013 04           	 inc b
+0014 C3 1E 04     	 jp 0x041e
+                 	
+1BC1              	 org 0x1bc1
+                 	both_off:
+1BC1 CD 2D 03     	 call 0x032d
+1BC4 C3 47 03     	 jp 0x0347
+                 	
+0AA7              	 org 0x0aa7
+                 	; HL points to interleaved lower/upper values, B counts register pairs.
+                 	pairs:
+0AA7 DD 86 09     	 add a,(ix+9)
+0AAA 4F           	 ld c,a
+                 	pair_loop:
+0AAB 79           	 ld a,c
+0AAC 32 00 80     	 ld (0x8000),a
+0AAF 32 02 80     	 ld (0x8002),a
+0AB2 7E           	 ld a,(hl)
+0AB3 23           	 inc hl
+0AB4 32 01 80     	 ld (0x8001),a
+0AB7 7E           	 ld a,(hl)
+0AB8 23           	 inc hl
+0AB9 32 03 80     	 ld (0x8003),a
+0ABC 79           	 ld a,c
+0ABD C6 04        	 add a,4
+0ABF 4F           	 ld c,a
+0AC0 10 E9        	 djnz pair_loop
+0AC2 C9           	 ret
+                 	
+0E6F              	 org 0x0e6f
+                 	; After a jingle or reset, load common ratios and envelopes.
+                 	; During the song only levels and algorithms change between patches.
+                 	load_pair:
+0E6F 4F           	 ld c,a
+0E70 DD 7E 11     	 ld a,(ix+17)
+0E73 DD 71 11     	 ld (ix+17),c
+0E76 3C           	 inc a
+0E77 20 19        	 jr nz,levels
+0E79 DD 7E 09     	 ld a,(ix+9)
+0E7C F6 F0        	 or 240
+0E7E DD 77 06     	 ld (ix+6),a
+0E81 21 07 0E     	 ld hl,0x0e07
+0E84 3E 30        	 ld a,0x30
+0E86 06 04        	 ld b,4
+0E88 CD A7 0A     	 call pairs
+0E8B 3E 50        	 ld a,0x50
+0E8D 06 0C        	 ld b,12
+0E8F CD A7 0A     	 call pairs
+                 	levels:
+0E92 DD 7E 11     	 ld a,(ix+17)
+                 	patch_at:
+0E95 21 2F 0E     	 ld hl,0x0e2f
+0E98 DF           	 rst 0x18
+0E99 3E 40        	 ld a,0x40
+0E9B 06 04        	 ld b,4
+0E9D CD A7 0A     	 call pairs
+0EA0 3E B0        	 ld a,0xb0
+0EA2 06 01        	 ld b,1
+0EA4 C3 A7 0A     	 jp pairs
+                 	
+2E1A              	 org 0x2e1a
+                 	; High bit denotes a packed pitch, bit 6 selects two or four rows.
+                 	; Other headers with an operand have their odd low bit cleared.
+                 	decode:
+2E1A CD 1E 05     	 call 0x051e
+2E1D CB 7F        	 bit 7,a
+2E1F 20 53        	 jr nz,packed
+2E21 FE 40        	 cp 0x40
+2E23 28 33        	 jr z,drum_token
+2E25 FE 50        	 cp 0x50
+2E27 30 39        	 jr nc,long_token
+2E29 FE 40        	 cp 0x40
+2E2B 30 25        	 jr nc,ordinary
+2E2D FE 30        	 cp 0x30
+2E2F 30 18        	 jr nc,four_rows
+2E31 FE 2F        	 cp 0x2f
+2E33 28 0E        	 jr z,six_rows
+2E35 FE 18        	 cp 0x18
+2E37 38 19        	 jr c,ordinary
+2E39 FE 1F        	 cp 0x1f
+2E3B 30 15        	 jr nc,ordinary
+2E3D E6 07        	 and 7
+2E3F 06 01        	 ld b,1
+2E41 18 0A        	 jr embedded
+                 	six_rows:
+2E43 3E 02        	 ld a,2
+2E45 06 05        	 ld b,5
+2E47 18 04        	 jr embedded
+                 	four_rows:
+2E49 E6 0F        	 and 15
+2E4B 06 03        	 ld b,3
+                 	embedded:
+2E4D DD 77 10     	 ld (ix+16),a
+2E50 78           	 ld a,b
+2E51 C9           	 ret
+                 	ordinary:
+2E52 CB 47        	 bit 0,a
+2E54 C0           	 ret nz
+2E55 F6 81        	 or 129
+2E57 C9           	 ret
+                 	drum_token:
+2E58 DD 36 10 03  	 ld (ix+16),3
+2E5C 3E 2E        	 ld a,46
+2E5E 06 03        	 ld b,3
+2E60 18 0C        	 jr token_note
+                 	long_token:
+2E62 06 07        	 ld b,7
+2E64 FE 60        	 cp 0x60
+2E66 30 04        	 jr nc,seven
+2E68 06 05        	 ld b,5
+2E6A C6 12        	 add a,18
+                 	seven:
+2E6C D6 30        	 sub 48
+                 	token_note:
+2E6E DD 77 12     	 ld (ix+18),a
+2E71 78           	 ld a,b
+2E72 18 10        	 jr short_note
+                 	packed:
+2E74 4F           	 ld c,a
+2E75 E6 3F        	 and 63
+2E77 C6 1B        	 add a,27
+2E79 DD 77 12     	 ld (ix+18),a
+2E7C 3E 01        	 ld a,1
+2E7E CB 71        	 bit 6,c
+2E80 28 02        	 jr z,short_note
+2E82 3E 03        	 ld a,3
+                 	short_note:
+2E84 DD 77 13     	 ld (ix+19),a
+2E87 DD 77 03     	 ld (ix+3),a
+2E8A CD C1 1B     	 call both_off
+2E8D CD 5A 2F     	 call reset_effects
+2E90 E1           	 pop hl
+2E91 DD 7E 12     	 ld a,(ix+18)
+2E94 C3 98 3F     	 jp in_range
+                 	
+                 	; A pitched onset, two noise ticks, then the instrument resumes.
+                 	transient:
+2E97 DD 7E 15     	 ld a,(ix+21)
+2E9A DD 34 15     	 inc (ix+21)
+2E9D FE 01        	 cp 1
+2E9F 28 06        	 jr z,noise
+2EA1 FE 03        	 cp 3
+2EA3 C0           	 ret nz
+2EA4 C3 92 0E     	 jp levels
+                 	noise:
+2EA7 3E 21        	 ld a,33
+2EA9 C3 95 0E     	 jp patch_at
+                 	
+                 	sweep:
+2EAC DD 7E 17     	 ld a,(ix+23)
+2EAF DD 34 17     	 inc (ix+23)
+2EB2 FE 0D        	 cp 13
+2EB4 38 04        	 jr c,fold
+2EB6 DD 36 17 00  	 ld (ix+23),0
+                 	fold:
+2EBA FE 08        	 cp 8
+2EBC 38 04        	 jr c,forward
+2EBE 4F           	 ld c,a
+2EBF 3E 0E        	 ld a,14
+2EC1 91           	 sub c
+                 	forward:
+2EC2 21 07 0D     	 ld hl,0x0d07
+2EC5 C3 67 0C     	 jp apply_width
+                 	bass:
+2EC8 DD 7E 18     	 ld a,(ix+24)
+2ECB C6 16        	 add a,22
+2ECD DD 77 18     	 ld (ix+24),a
+2ED0 07           	 rlca
+2ED1 07           	 rlca
+2ED2 07           	 rlca
+2ED3 E6 07        	 and 7
+2ED5 21 47 0D     	 ld hl,0x0d47
+2ED8 C3 67 0C     	 jp apply_width
+                 	
+                 	; SID $531B subtracts 256 from the frequency word per tick after
+                 	; three onset ticks. Both drum pitches use YM block 3.
+                 	falling:
+2EDB DD 7E 03     	 ld a,(ix+3)
+2EDE B7           	 or a
+2EDF C8           	 ret z
+2EE0 DD 7E 15     	 ld a,(ix+21)
+2EE3 FE 05        	 cp 5
+2EE5 D8           	 ret c
+2EE6 DD 66 01     	 ld h,(ix+1)
+2EE9 DD 6E 02     	 ld l,(ix+2)
+2EEC 0F           	 rrca
+2EED 11 5E 00     	 ld de,94
+2EF0 ED 52        	 sbc hl,de
+2EF2 7C           	 ld a,h
+2EF3 FE 18        	 cp 0x18
+2EF5 D8           	 ret c
+2EF6 20 04        	 jr nz,down
+2EF8 7D           	 ld a,l
+2EF9 FE 5F        	 cp 95
+2EFB D8           	 ret c
+                 	down:
+2EFC 5C           	 ld e,h
+2EFD 55           	 ld d,l
+2EFE C3 F0 3F     	 jp write_pitch
+                 	; Instrument 7, index 104. The octave lookup reads SID state.
+                 	chime:
+2F01 11 00 03     	 ld de,0x0300
+2F04 3A 06 40     	 ld a,(0x4006)
+2F07 E6 01        	 and 1
+2F09 C2 F0 3F     	 jp nz,write_pitch
+2F0C 11 23 E5     	 ld de,0xe523
+2F0F C3 F0 3F     	 jp write_pitch
+                 	tail_step:
+2F12 DD 7E 11     	 ld a,(ix+17)
+2F15 B7           	 or a
+2F16 CA A7 0B     	 jp z,timbre
+2F19 C3 B3 3F     	 jp modulate
+                 	
+0D87              	 org 0x0d87
+                 	release_note:
+0D87 CD 12 2F     	 call tail_step
+0D8A C3 C1 1B     	 jp both_off
+                 	select_pair:
+0D8D C3 72 0C     	 jp cached_pair
+                 	envelope:
+                 	 ; Per-instrument sustain and release. Leave the hardware envelope
+                 	 ; running when the two-tick noise portion changes back into tone.
+0D90 DD 7E 10     	 ld a,(ix+16)
+0D93 21 C0 0D     	 ld hl,0x0dc0
+0D96 DF           	 rst 0x18
+0D97 3E 80        	 ld a,0x80
+0D99 DD 86 09     	 add a,(ix+9)
+0D9C 06 04        	 ld b,4
+                 	env_loop:
+0D9E 32 00 80     	 ld (0x8000),a
+0DA1 32 02 80     	 ld (0x8002),a
+0DA4 4F           	 ld c,a
+0DA5 7E           	 ld a,(hl)
+0DA6 32 01 80     	 ld (0x8001),a
+0DA9 C5           	 push bc
+0DAA C1           	 pop bc
+0DAB 32 03 80     	 ld (0x8003),a
+0DAE 79           	 ld a,c
+0DAF C6 04        	 add a,4
+0DB1 10 EB        	 djnz env_loop
+0DB3 C9           	 ret
+                 	
+0C72              	 org 0x0c72
+                 	cached_pair:
+0C72 DD BE 11     	 cp (ix+17)
+0C75 20 0A        	 jr nz,reload
+0C77 DD 7E 10     	 ld a,(ix+16)
+0C7A DD BE 19     	 cp (ix+25)
+0C7D C8           	 ret z
+0C7E C3 B9 0B     	 jp update_env
+                 	reload:
+0C81 CD 6F 0E     	 call load_pair
+0C84 C3 B9 0B     	 jp update_env
+                 	
+0BB9              	 org 0x0bb9
+                 	update_env:
+0BB9 DD 7E 10     	 ld a,(ix+16)
+0BBC DD 77 19     	 ld (ix+25),a
+0BBF C3 90 0D     	 jp envelope
+                 	
+                 	
+2F1C              	 org 0x2f1c
+                 	; SID reads $54EA..$54FF for high bell octaves.
+                 	; C = source note. The pattern cursor identifies the two strikes.
+                 	octave_wrap:
+2F1C FE 62        	 cp 98
+2F1E 28 29        	 jr z,bell86
+                 	 ; Fold cursor into the 12-byte pitch table generated by the builder.
+2F20 DD 7E 0D     	 ld a,(ix+13)
+2F23 47           	 ld b,a
+2F24 C6 26        	 add a,38
+2F26 0F           	 rrca
+2F27 0F           	 rrca
+2F28 0F           	 rrca
+2F29 A8           	 xor b
+2F2A D6 02        	 sub 2
+2F2C E6 0F        	 and 15
+2F2E 21 B4 0D     	 ld hl,0x0db4
+2F31 E7           	 rst 0x20
+                 	 ; Only offsets B8 and C8 change half-way through the bell.
+2F32 CB 7F        	 bit 7,a
+2F34 CA EC 3F     	 jp z,lookup
+2F37 E6 7F        	 and 127
+2F39 DD CB 03 4E  	 bit 1,(ix+3)
+2F3D C2 EC 3F     	 jp nz,lookup
+2F40 FE 32        	 cp 50
+2F42 28 BD        	 jr z,chime
+2F44 3E 1B        	 ld a,27
+2F46 C3 EC 3F     	 jp lookup
+                 	bell86:
+2F49 DD CB 04 66  	 bit 4,(ix+4)
+2F4D 3E 45        	 ld a,69
+2F4F C2 EC 3F     	 jp nz,lookup
+2F52 3E 2F        	 ld a,47
+2F54 DD 96 08     	 sub (ix+8)
+2F57 C3 EC 3F     	 jp lookup

@@ -1,0 +1,16 @@
+Stock $21
+IRQs 56337 mean T 4325 max T 74800 overruns 320 peak FM writes 318
+New $21
+IRQs 56341 mean T 2803 max T 8296 overruns 0 peak FM writes 66
+Voice 1 1078 attacks matched, then loop at row 3936
+Voice 2 1089 attacks matched, then loop at row 3936
+Voice 3 1050 attacks matched, then loop at row 3936
+Short effects run
+IRQs 6000 mean T 2917 max T 11750 overruns 0 peak FM writes 66
+IRQs 6000 mean T 4489 max T 72346 overruns 45 peak FM writes 318
+SSG writes matched
+20,21 intro handover
+IRQs 6000 mean T 3495 max T 43841 overruns 17 peak FM writes 168
+Sustained effects load
+IRQs 56337 mean T 6196 max T 20460 overruns 857 peak FM writes 66
+IRQs 56337 mean T 7718 max T 83113 overruns 4826 peak FM writes 318

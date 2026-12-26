@@ -1,0 +1,3 @@
+1412 changed YM writes, all bell pitches
+Loop 1 1842 checked, 0 over a semitone, peak 66.92 cents
+Loop 2 1842 checked, 0 over a semitone, peak 66.92 cents
